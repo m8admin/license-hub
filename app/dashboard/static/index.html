@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>License Hub</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <div id="login-screen">
+        <h1>License Hub</h1>
+        <input type="password" id="pin-input" placeholder="Access code" maxlength="8" autofocus>
+        <button onclick="login()">Sign in</button>
+        <div id="login-error"></div>
+    </div>
+
+    <div id="app">
+        <header>
+            <h1>🗂️ License Hub</h1>
+            <nav>
+                <button class="active" data-page="overview" onclick="showPage('overview')">Overview</button>
+                <button data-page="licenses" onclick="showPage('licenses')">Licenses</button>
+                <button data-page="assignments" onclick="showPage('assignments')">Assignments</button>
+                <button data-page="pricing" onclick="showPage('pricing')">Pricing</button>
+                <button data-page="catalog" onclick="showPage('catalog')">Catalog</button>
+            </nav>
+            <button id="logout-btn" onclick="logout()">Logout</button>
+        </header>
+
+        <div class="container">
+            <!-- Overview -->
+            <div id="page-overview" class="page">
+                <div class="grid grid-4 section" id="kpi-cards"></div>
+                <div class="grid grid-2 section">
+                    <div class="chart-card"><h3>Active spend by vendor</h3><canvas id="spend-chart"></canvas></div>
+                    <div class="chart-card"><h3>Seat utilization</h3><canvas id="utilization-chart"></canvas></div>
+                </div>
+                <div class="section">
+                    <h2>Upcoming renewals (90 days)</h2>
+                    <div class="card">
+                        <table><thead><tr>
+                            <th>Vendor</th><th>Product / Plan</th><th>Renewal date</th><th>Seats</th><th>Cost</th>
+                        </tr></thead><tbody id="renewals-body"></tbody></table>
+                    </div>
+                </div>
+                <div class="section">
+                    <h2>Price changes since purchase</h2>
+                    <div class="card">
+                        <table><thead><tr>
+                            <th>Vendor</th><th>Product / Plan</th><th>Purchased at</th><th>Current market</th><th>Delta</th><th>As of</th>
+                        </tr></thead><tbody id="price-delta-body"></tbody></table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Licenses -->
+            <div id="page-licenses" class="page" style="display:none">
+                <div class="card section">
+                    <h3 class="form-title">Add / edit license</h3>
+                    <form id="license-form" class="form-grid" onsubmit="return saveLicense(event)">
+                        <input type="hidden" id="license-id">
+                        <div class="field">
+                            <label>Plan</label>
+                            <select id="license-plan-id" required></select>
+                        </div>
+                        <div class="field">
+                            <label>Seats total</label>
+                            <input type="number" id="license-seats" min="1" value="1" required>
+                        </div>
+                        <div class="field">
+                            <label>Purchase date</label>
+                            <input type="date" id="license-purchase-date">
+                        </div>
+                        <div class="field">
+                            <label>Renewal date</label>
+                            <input type="date" id="license-renewal-date">
+                        </div>
+                        <div class="field">
+                            <label>Purchased price</label>
+                            <input type="number" step="0.01" id="license-price">
+                        </div>
+                        <div class="field">
+                            <label>Purchase source</label>
+                            <input type="text" id="license-source" placeholder="Reseller / provider name">
+                        </div>
+                        <div class="field">
+                            <label>Source URL</label>
+                            <input type="url" id="license-source-url" placeholder="Quote / invoice link">
+                        </div>
+                        <div class="field">
+                            <label>Contract ref</label>
+                            <input type="text" id="license-contract-ref">
+                        </div>
+                        <div class="field">
+                            <label>Status</label>
+                            <select id="license-status">
+                                <option value="active">Active</option>
+                                <option value="expired">Expired</option>
+                                <option value="cancelled">Cancelled</option>
+                            </select>
+                        </div>
+                        <div class="field checkbox-field">
+                            <label><input type="checkbox" id="license-auto-renew"> Auto-renews</label>
+                        </div>
+                        <div class="field field-wide">
+                            <label>Notes</label>
+                            <input type="text" id="license-notes">
+                        </div>
+                        <div class="field form-actions">
+                            <button type="submit" class="btn">Save</button>
+                            <button type="button" class="btn btn-secondary" onclick="resetLicenseForm()">Clear</button>
+                        </div>
+                    </form>
+                    <div id="license-msg" class="form-msg"></div>
+                </div>
+                <div class="card section">
+                    <table><thead><tr>
+                        <th>Vendor</th><th>Product</th><th>Plan</th><th>Seats</th><th>Purchased</th>
+                        <th>Renewal</th><th>Status</th><th></th>
+                    </tr></thead><tbody id="licenses-body"></tbody></table>
+                </div>
+            </div>
+
+            <!-- Assignments -->
+            <div id="page-assignments" class="page" style="display:none">
+                <div class="card section">
+                    <div class="field">
+                        <label>License</label>
+                        <select id="assignment-license-select" onchange="loadAssignmentsForLicense()"></select>
+                    </div>
+                    <div id="assignment-occupancy" class="occupancy-line"></div>
+                </div>
+                <div class="grid grid-2 section">
+                    <div class="card">
+                        <h3 class="form-title">Assign seat</h3>
+                        <form id="assignment-form" class="form-grid" onsubmit="return createAssignment(event)">
+                            <div class="field">
+                                <label>Assign to</label>
+                                <select id="assign-type" onchange="toggleAssignFields()">
+                                    <option value="user">User</option>
+                                    <option value="desktop">Desktop</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label>Assigned date</label>
+                                <input type="date" id="assign-date" required>
+                            </div>
+                            <div class="field" id="assign-user-name-field">
+                                <label>User name</label>
+                                <input type="text" id="assign-user-name">
+                            </div>
+                            <div class="field" id="assign-user-email-field">
+                                <label>User email</label>
+                                <input type="email" id="assign-user-email">
+                            </div>
+                            <div class="field" id="assign-desktop-field" style="display:none">
+                                <label>Desktop name</label>
+                                <input type="text" id="assign-desktop-name">
+                            </div>
+                            <div class="field">
+                                <label>Department</label>
+                                <input type="text" id="assign-department">
+                            </div>
+                            <div class="field field-wide">
+                                <label>Notes</label>
+                                <input type="text" id="assign-notes">
+                            </div>
+                            <div class="field form-actions">
+                                <button type="submit" class="btn">Assign</button>
+                            </div>
+                        </form>
+                        <div id="assignment-msg" class="form-msg"></div>
+                    </div>
+                    <div class="card">
+                        <h3 class="form-title">Currently assigned</h3>
+                        <table><thead><tr>
+                            <th>Who</th><th>Department</th><th>Since</th><th></th>
+                        </tr></thead><tbody id="active-assignments-body"></tbody></table>
+                    </div>
+                </div>
+                <div class="section">
+                    <h2>Assignment history</h2>
+                    <div class="card">
+                        <table><thead><tr>
+                            <th>Who</th><th>Department</th><th>Assigned</th><th>Unassigned</th>
+                        </tr></thead><tbody id="assignment-history-body"></tbody></table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pricing -->
+            <div id="page-pricing" class="page" style="display:none">
+                <div class="card section">
+                    <div class="field">
+                        <label>Plan</label>
+                        <select id="pricing-plan-select" onchange="loadPricingForPlan()"></select>
+                    </div>
+                    <div id="reverify-badge"></div>
+                </div>
+                <div class="grid grid-2 section">
+                    <div class="card">
+                        <h3 class="form-title">Log a price</h3>
+                        <form id="price-form" class="form-grid" onsubmit="return createPriceObservation(event)">
+                            <div class="field">
+                                <label>Price</label>
+                                <input type="number" step="0.01" id="price-value" required>
+                            </div>
+                            <div class="field">
+                                <label>Currency</label>
+                                <input type="text" id="price-currency" value="USD" maxlength="3">
+                            </div>
+                            <div class="field">
+                                <label>Type</label>
+                                <select id="price-type">
+                                    <option value="purchased">Purchased (what we paid)</option>
+                                    <option value="list">Vendor list price</option>
+                                    <option value="reseller_quote">Reseller quote</option>
+                                    <option value="store_page">Store page price</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label>Observed date</label>
+                                <input type="date" id="price-date" required>
+                            </div>
+                            <div class="field">
+                                <label>Source name</label>
+                                <input type="text" id="price-source-name" placeholder="e.g. Microsoft, CDW">
+                            </div>
+                            <div class="field field-wide">
+                                <label>Source URL</label>
+                                <input type="url" id="price-source-url">
+                            </div>
+                            <div class="field field-wide">
+                                <label>Notes</label>
+                                <input type="text" id="price-notes">
+                            </div>
+                            <div class="field form-actions">
+                                <button type="submit" class="btn">Add price</button>
+                            </div>
+                        </form>
+                        <div id="price-msg" class="form-msg"></div>
+                    </div>
+                    <div class="chart-card">
+                        <h3>Price history</h3>
+                        <canvas id="price-history-chart"></canvas>
+                    </div>
+                </div>
+                <div class="section">
+                    <div class="card">
+                        <table><thead><tr>
+                            <th>Date</th><th>Type</th><th>Price</th><th>Source</th><th></th>
+                        </tr></thead><tbody id="price-history-body"></tbody></table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Catalog -->
+            <div id="page-catalog" class="page" style="display:none">
+                <div class="grid grid-3 section">
+                    <div class="card">
+                        <h3 class="form-title">Vendors</h3>
+                        <form id="vendor-form" class="form-stack" onsubmit="return saveVendor(event)">
+                            <input type="hidden" id="vendor-id">
+                            <input type="text" id="vendor-name" placeholder="Name" required>
+                            <input type="url" id="vendor-website" placeholder="Website">
+                            <input type="text" id="vendor-notes" placeholder="Notes">
+                            <div class="form-actions">
+                                <button type="submit" class="btn">Save</button>
+                                <button type="button" class="btn btn-secondary" onclick="resetVendorForm()">Clear</button>
+                            </div>
+                        </form>
+                        <table class="compact-table"><tbody id="vendors-body"></tbody></table>
+                    </div>
+                    <div class="card">
+                        <h3 class="form-title">Products</h3>
+                        <form id="product-form" class="form-stack" onsubmit="return saveProduct(event)">
+                            <input type="hidden" id="product-id">
+                            <select id="product-vendor-id" required></select>
+                            <input type="text" id="product-name" placeholder="Name" required>
+                            <input type="text" id="product-category" placeholder="Category (e.g. CAD, Office)">
+                            <input type="text" id="product-notes" placeholder="Notes">
+                            <div class="form-actions">
+                                <button type="submit" class="btn">Save</button>
+                                <button type="button" class="btn btn-secondary" onclick="resetProductForm()">Clear</button>
+                            </div>
+                        </form>
+                        <table class="compact-table"><tbody id="products-body"></tbody></table>
+                    </div>
+                    <div class="card">
+                        <h3 class="form-title">Plans</h3>
+                        <form id="plan-form" class="form-stack" onsubmit="return savePlan(event)">
+                            <input type="hidden" id="plan-id">
+                            <select id="plan-product-id" required></select>
+                            <input type="text" id="plan-name" placeholder="Plan / SKU name" required>
+                            <select id="plan-license-type">
+                                <option value="subscription">Subscription</option>
+                                <option value="perpetual">Perpetual</option>
+                                <option value="volume">Volume</option>
+                            </select>
+                            <select id="plan-billing-term">
+                                <option value="monthly">Monthly</option>
+                                <option value="annual">Annual</option>
+                                <option value="one_time">One-time</option>
+                                <option value="other">Other</option>
+                            </select>
+                            <select id="plan-seat-unit">
+                                <option value="user">Per user</option>
+                                <option value="device">Per device</option>
+                                <option value="site">Per site</option>
+                            </select>
+                            <input type="text" id="plan-currency" placeholder="Currency" value="USD" maxlength="3">
+                            <input type="text" id="plan-notes" placeholder="Notes">
+                            <div class="form-actions">
+                                <button type="submit" class="btn">Save</button>
+                                <button type="button" class="btn btn-secondary" onclick="resetPlanForm()">Clear</button>
+                            </div>
+                        </form>
+                        <table class="compact-table"><tbody id="plans-body"></tbody></table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
