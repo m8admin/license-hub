@@ -153,6 +153,7 @@ async function loadLicenses() {
 
     const planSelect = document.getElementById('license-plan-id');
     planSelect.innerHTML = plans.map(p => `<option value="${p.id}">${esc(p.vendor_name)} — ${esc(p.product_name)} — ${esc(p.name)}</option>`).join('');
+    window.__licensePlansCache = plans;
 
     const providerSelect = document.getElementById('license-provider-id');
     providerSelect.innerHTML = '<option value="">— Direct from vendor —</option>' +
@@ -177,6 +178,12 @@ async function loadLicenses() {
     `).join('') : '<tr><td colspan="9" class="empty">No licenses yet</td></tr>';
 }
 
+function onLicensePlanChange() {
+    const planId = parseInt(document.getElementById('license-plan-id').value);
+    const plan = (window.__licensePlansCache || []).find(p => p.id === planId);
+    if (plan) document.getElementById('license-currency').value = plan.currency;
+}
+
 function editLicense(id) {
     const l = (window.__licensesCache || []).find(x => x.id === id);
     if (!l) return;
@@ -186,6 +193,7 @@ function editLicense(id) {
     document.getElementById('license-purchase-date').value = l.purchase_date || '';
     document.getElementById('license-renewal-date').value = l.renewal_date || '';
     document.getElementById('license-price').value = l.purchased_price ?? '';
+    document.getElementById('license-currency').value = l.currency || 'USD';
     document.getElementById('license-provider-id').value = l.provider_id || '';
     document.getElementById('license-source-url').value = l.source_url || '';
     document.getElementById('license-contract-ref').value = l.contract_ref || '';
@@ -210,6 +218,7 @@ async function saveLicense(event) {
         purchase_date: document.getElementById('license-purchase-date').value || null,
         renewal_date: document.getElementById('license-renewal-date').value || null,
         purchased_price: document.getElementById('license-price').value ? parseFloat(document.getElementById('license-price').value) : null,
+        currency: document.getElementById('license-currency').value || 'USD',
         provider_id: document.getElementById('license-provider-id').value ? parseInt(document.getElementById('license-provider-id').value) : null,
         source_url: document.getElementById('license-source-url').value || null,
         contract_ref: document.getElementById('license-contract-ref').value || null,

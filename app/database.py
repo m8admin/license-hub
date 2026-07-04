@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS license_assets (
     renewal_date TEXT,
     auto_renew INTEGER NOT NULL DEFAULT 0,
     purchased_price REAL,
+    currency TEXT NOT NULL DEFAULT 'USD',
     purchase_source TEXT,
     source_url TEXT,
     contract_ref TEXT,
@@ -137,6 +138,8 @@ def _migrate(conn: sqlite3.Connection):
         conn.execute("ALTER TABLE price_observations ADD COLUMN provider_id INTEGER REFERENCES providers(id)")
     if not _column_exists(conn, "vendors", "currency"):
         conn.execute("ALTER TABLE vendors ADD COLUMN currency TEXT NOT NULL DEFAULT 'USD'")
+    if not _column_exists(conn, "license_assets", "currency"):
+        conn.execute("ALTER TABLE license_assets ADD COLUMN currency TEXT NOT NULL DEFAULT 'USD'")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_license_assets_provider ON license_assets(provider_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_price_obs_provider ON price_observations(provider_id)")
 

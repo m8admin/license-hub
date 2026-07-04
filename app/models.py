@@ -78,6 +78,7 @@ class LicenseAssetCreate(BaseModel):
     renewal_date: Optional[Date] = None
     auto_renew: bool = False
     purchased_price: Optional[float] = None
+    currency: str = "USD"
     provider_id: Optional[int] = None
     source_url: Optional[str] = None
     contract_ref: Optional[str] = None
@@ -91,6 +92,7 @@ class LicenseAssetUpdate(BaseModel):
     renewal_date: Optional[Date] = None
     auto_renew: Optional[bool] = None
     purchased_price: Optional[float] = None
+    currency: Optional[str] = None
     provider_id: Optional[int] = None
     source_url: Optional[str] = None
     contract_ref: Optional[str] = None
