@@ -44,6 +44,7 @@ class AssignedToType(str, Enum):
 class VendorCreate(BaseModel):
     name: str
     website: Optional[str] = None
+    currency: str = "USD"
     notes: Optional[str] = None
 
 
@@ -67,7 +68,6 @@ class PlanCreate(BaseModel):
     license_type: LicenseType
     billing_term: BillingTerm
     seat_unit: SeatUnit = SeatUnit.user
-    currency: str = "USD"
     notes: Optional[str] = None
 
 

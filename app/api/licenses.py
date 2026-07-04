@@ -8,7 +8,7 @@ from app.models import LicenseAssetCreate, LicenseAssetUpdate
 router = APIRouter(prefix="/api/licenses", tags=["licenses"], dependencies=[Depends(require_auth)])
 
 LIST_QUERY = """
-    SELECT la.*, pl.name as plan_name, pl.currency, pl.license_type, pl.billing_term,
+    SELECT la.*, pl.name as plan_name, v.currency, pl.license_type, pl.billing_term,
            pr.name as product_name, pr.category, v.name as vendor_name, prov.name as provider_name,
            (SELECT COUNT(*) FROM assignments a WHERE a.license_asset_id = la.id AND a.unassigned_date IS NULL) as seats_used
     FROM license_assets la

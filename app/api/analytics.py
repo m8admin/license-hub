@@ -56,7 +56,7 @@ def utilization():
 def price_deltas():
     query = """
         SELECT pl.id as plan_id, pl.name as plan_name, pr.name as product_name, v.name as vendor_name,
-               la.purchased_price, pl.currency
+               la.purchased_price, v.currency
         FROM license_assets la
         JOIN plans pl ON pl.id = la.plan_id
         JOIN products pr ON pr.id = pl.product_id

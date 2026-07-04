@@ -332,6 +332,7 @@ async function loadPricing() {
     if (!Array.isArray(plans) || !Array.isArray(providers)) return;
     const select = document.getElementById('pricing-plan-select');
     select.innerHTML = plans.map(p => `<option value="${p.id}">${esc(p.vendor_name)} — ${esc(p.product_name)} — ${esc(p.name)}</option>`).join('');
+    window.__pricingPlansCache = plans;
 
     const providerSelect = document.getElementById('price-provider-id');
     providerSelect.innerHTML = '<option value="">— Direct from vendor —</option>' +
@@ -345,6 +346,9 @@ async function loadPricingForPlan() {
     const planId = parseInt(document.getElementById('pricing-plan-select').value);
     if (!planId) return;
     currentPricingPlanId = planId;
+
+    const plan = (window.__pricingPlansCache || []).find(p => p.id === planId);
+    if (plan) document.getElementById('price-currency').value = plan.currency;
 
     const data = await api(`/api/plans/${planId}/price-history`);
     if (!data) return;
@@ -415,7 +419,6 @@ async function createPriceObservation(event) {
         msg.className = 'form-msg success';
         msg.textContent = 'Price logged';
         document.getElementById('price-form').reset();
-        document.getElementById('price-currency').value = 'USD';
         document.getElementById('price-date').value = new Date().toISOString().slice(0, 10);
         loadPricingForPlan();
     } else {
@@ -454,7 +457,7 @@ async function loadCatalog() {
 
     document.getElementById('vendors-body').innerHTML = vendors.length ? vendors.map(v => `
         <tr>
-            <td>${esc(v.name)}</td>
+            <td>${esc(v.name)} <small style="color:var(--text2)">(${esc(v.currency)})</small></td>
             <td>${v.website ? `<a href="${esc(v.website)}" target="_blank" style="color:var(--blue)">site</a>` : ''}</td>
             <td><button class="btn btn-secondary btn-small" onclick="editVendor(${v.id})">Edit</button>
                 <button class="btn btn-danger btn-small" onclick="deleteVendor(${v.id})">Delete</button></td>
@@ -479,7 +482,7 @@ async function loadCatalog() {
     document.getElementById('plans-body').innerHTML = plans.length ? plans.map(pl => `
         <tr>
             <td>${esc(pl.vendor_name)} / ${esc(pl.product_name)} / ${esc(pl.name)}</td>
-            <td>${esc(pl.license_type)}</td>
+            <td>${esc(pl.license_type)} · ${esc(pl.currency)}</td>
             <td><button class="btn btn-secondary btn-small" onclick="editPlan(${pl.id})">Edit</button>
                 <button class="btn btn-danger btn-small" onclick="deletePlan(${pl.id})">Delete</button></td>
         </tr>
@@ -489,6 +492,7 @@ async function loadCatalog() {
 function resetVendorForm() {
     document.getElementById('vendor-form').reset();
     document.getElementById('vendor-id').value = '';
+    document.getElementById('vendor-currency').value = 'USD';
 }
 
 function editVendor(id) {
@@ -497,6 +501,7 @@ function editVendor(id) {
     document.getElementById('vendor-id').value = v.id;
     document.getElementById('vendor-name').value = v.name;
     document.getElementById('vendor-website').value = v.website || '';
+    document.getElementById('vendor-currency').value = v.currency || 'USD';
     document.getElementById('vendor-notes').value = v.notes || '';
 }
 
@@ -506,6 +511,7 @@ async function saveVendor(event) {
     const payload = {
         name: document.getElementById('vendor-name').value,
         website: document.getElementById('vendor-website').value || null,
+        currency: document.getElementById('vendor-currency').value || 'USD',
         notes: document.getElementById('vendor-notes').value || null,
     };
     const res = id
@@ -601,7 +607,6 @@ async function deleteProduct(id) {
 function resetPlanForm() {
     document.getElementById('plan-form').reset();
     document.getElementById('plan-id').value = '';
-    document.getElementById('plan-currency').value = 'USD';
 }
 
 function editPlan(id) {
@@ -613,7 +618,6 @@ function editPlan(id) {
     document.getElementById('plan-license-type').value = pl.license_type;
     document.getElementById('plan-billing-term').value = pl.billing_term;
     document.getElementById('plan-seat-unit').value = pl.seat_unit;
-    document.getElementById('plan-currency').value = pl.currency;
     document.getElementById('plan-notes').value = pl.notes || '';
 }
 
@@ -626,7 +630,6 @@ async function savePlan(event) {
         license_type: document.getElementById('plan-license-type').value,
         billing_term: document.getElementById('plan-billing-term').value,
         seat_unit: document.getElementById('plan-seat-unit').value,
-        currency: document.getElementById('plan-currency').value || 'USD',
         notes: document.getElementById('plan-notes').value || null,
     };
     const res = id

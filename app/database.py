@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS vendors (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE,
     website TEXT,
+    currency TEXT NOT NULL DEFAULT 'USD',
     notes TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -134,6 +135,8 @@ def _migrate(conn: sqlite3.Connection):
         conn.execute("ALTER TABLE license_assets ADD COLUMN provider_id INTEGER REFERENCES providers(id)")
     if not _column_exists(conn, "price_observations", "provider_id"):
         conn.execute("ALTER TABLE price_observations ADD COLUMN provider_id INTEGER REFERENCES providers(id)")
+    if not _column_exists(conn, "vendors", "currency"):
+        conn.execute("ALTER TABLE vendors ADD COLUMN currency TEXT NOT NULL DEFAULT 'USD'")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_license_assets_provider ON license_assets(provider_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_price_obs_provider ON price_observations(provider_id)")
 

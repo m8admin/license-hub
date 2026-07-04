@@ -17,8 +17,8 @@ def list_vendors():
 def create_vendor(vendor: VendorCreate):
     with get_db() as conn:
         cur = conn.execute(
-            "INSERT INTO vendors (name, website, notes) VALUES (?, ?, ?)",
-            (vendor.name, vendor.website, vendor.notes),
+            "INSERT INTO vendors (name, website, currency, notes) VALUES (?, ?, ?, ?)",
+            (vendor.name, vendor.website, vendor.currency, vendor.notes),
         )
     return {"id": cur.lastrowid}
 
@@ -27,8 +27,8 @@ def create_vendor(vendor: VendorCreate):
 def update_vendor(vendor_id: int, vendor: VendorCreate):
     with get_db() as conn:
         cur = conn.execute(
-            "UPDATE vendors SET name=?, website=?, notes=? WHERE id=?",
-            (vendor.name, vendor.website, vendor.notes, vendor_id),
+            "UPDATE vendors SET name=?, website=?, currency=?, notes=? WHERE id=?",
+            (vendor.name, vendor.website, vendor.currency, vendor.notes, vendor_id),
         )
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Vendor not found")
