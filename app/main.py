@@ -13,6 +13,7 @@ from app.api.licenses import router as licenses_router
 from app.api.prices import router as prices_router
 from app.api.assignments import router as assignments_router
 from app.api.analytics import router as analytics_router
+from app.api.backup import router as backup_router
 from app.jobs.scheduler import setup_scheduler
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -39,6 +40,7 @@ app.include_router(licenses_router)
 app.include_router(prices_router)
 app.include_router(assignments_router)
 app.include_router(analytics_router)
+app.include_router(backup_router)
 
 
 @app.get("/health")
