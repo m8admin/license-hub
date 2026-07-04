@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse
 from app.database import init_db
 from app.api.auth import router as auth_router
 from app.api.vendors import router as vendors_router
+from app.api.providers import router as providers_router
 from app.api.products import router as products_router
 from app.api.plans import router as plans_router
 from app.api.licenses import router as licenses_router
@@ -32,8 +33,17 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="License Hub", lifespan=lifespan)
 
+
+@app.middleware("http")
+async def no_cache_static(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
 app.include_router(auth_router)
 app.include_router(vendors_router)
+app.include_router(providers_router)
 app.include_router(products_router)
 app.include_router(plans_router)
 app.include_router(licenses_router)

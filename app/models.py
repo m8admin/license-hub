@@ -47,6 +47,13 @@ class VendorCreate(BaseModel):
     notes: Optional[str] = None
 
 
+class ProviderCreate(BaseModel):
+    name: str
+    website: Optional[str] = None
+    region: Optional[str] = None
+    notes: Optional[str] = None
+
+
 class ProductCreate(BaseModel):
     vendor_id: int
     name: str
@@ -71,7 +78,7 @@ class LicenseAssetCreate(BaseModel):
     renewal_date: Optional[Date] = None
     auto_renew: bool = False
     purchased_price: Optional[float] = None
-    purchase_source: Optional[str] = None
+    provider_id: Optional[int] = None
     source_url: Optional[str] = None
     contract_ref: Optional[str] = None
     status: AssetStatus = AssetStatus.active
@@ -84,7 +91,7 @@ class LicenseAssetUpdate(BaseModel):
     renewal_date: Optional[Date] = None
     auto_renew: Optional[bool] = None
     purchased_price: Optional[float] = None
-    purchase_source: Optional[str] = None
+    provider_id: Optional[int] = None
     source_url: Optional[str] = None
     contract_ref: Optional[str] = None
     status: Optional[AssetStatus] = None
@@ -96,7 +103,7 @@ class PriceObservationCreate(BaseModel):
     price: float = Field(gt=0)
     currency: str = "USD"
     price_type: PriceType
-    source_name: Optional[str] = None
+    provider_id: Optional[int] = None
     source_url: Optional[str] = None
     observed_date: Date
     notes: Optional[str] = None

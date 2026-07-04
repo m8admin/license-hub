@@ -9,12 +9,13 @@ router = APIRouter(prefix="/api/licenses", tags=["licenses"], dependencies=[Depe
 
 LIST_QUERY = """
     SELECT la.*, pl.name as plan_name, pl.currency, pl.license_type, pl.billing_term,
-           pr.name as product_name, pr.category, v.name as vendor_name,
+           pr.name as product_name, pr.category, v.name as vendor_name, prov.name as provider_name,
            (SELECT COUNT(*) FROM assignments a WHERE a.license_asset_id = la.id AND a.unassigned_date IS NULL) as seats_used
     FROM license_assets la
     JOIN plans pl ON pl.id = la.plan_id
     JOIN products pr ON pr.id = pl.product_id
     JOIN vendors v ON v.id = pr.vendor_id
+    LEFT JOIN providers prov ON prov.id = la.provider_id
 """
 
 
@@ -58,12 +59,12 @@ def create_license(asset: LicenseAssetCreate):
         cur = conn.execute(
             """INSERT INTO license_assets
                (plan_id, seats_total, purchase_date, renewal_date, auto_renew, purchased_price,
-                purchase_source, source_url, contract_ref, status, notes)
+                provider_id, source_url, contract_ref, status, notes)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (asset.plan_id, asset.seats_total,
              str(asset.purchase_date) if asset.purchase_date else None,
              str(asset.renewal_date) if asset.renewal_date else None,
-             int(asset.auto_renew), asset.purchased_price, asset.purchase_source,
+             int(asset.auto_renew), asset.purchased_price, asset.provider_id,
              asset.source_url, asset.contract_ref, asset.status.value, asset.notes),
         )
     return {"id": cur.lastrowid}

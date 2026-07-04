@@ -13,7 +13,10 @@ REVERIFY_DAYS = 90
 def price_history(plan_id: int):
     with get_db() as conn:
         rows = conn.execute(
-            "SELECT * FROM price_observations WHERE plan_id=? ORDER BY observed_date",
+            """SELECT po.*, prov.name as provider_name
+               FROM price_observations po
+               LEFT JOIN providers prov ON prov.id = po.provider_id
+               WHERE po.plan_id=? ORDER BY po.observed_date""",
             (plan_id,),
         ).fetchall()
     observations = [dict(r) for r in rows]
@@ -38,9 +41,9 @@ def create_price_observation(obs: PriceObservationCreate):
     with get_db() as conn:
         cur = conn.execute(
             """INSERT INTO price_observations
-               (plan_id, price, currency, price_type, source_name, source_url, observed_date, notes)
+               (plan_id, price, currency, price_type, provider_id, source_url, observed_date, notes)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-            (obs.plan_id, obs.price, obs.currency, obs.price_type.value, obs.source_name,
+            (obs.plan_id, obs.price, obs.currency, obs.price_type.value, obs.provider_id,
              obs.source_url, str(obs.observed_date), obs.notes),
         )
     return {"id": cur.lastrowid}

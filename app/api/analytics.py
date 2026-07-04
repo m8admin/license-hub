@@ -7,14 +7,19 @@ router = APIRouter(prefix="/api/analytics", tags=["analytics"], dependencies=[De
 
 
 @router.get("/spend")
-def spend_summary(group_by: str = Query("vendor", pattern="^(vendor|category)$")):
-    group_col = "v.name" if group_by == "vendor" else "COALESCE(pr.category, 'Uncategorized')"
+def spend_summary(group_by: str = Query("vendor", pattern="^(vendor|category|provider)$")):
+    group_col = {
+        "vendor": "v.name",
+        "category": "COALESCE(pr.category, 'Uncategorized')",
+        "provider": "COALESCE(prov.name, 'Direct')",
+    }[group_by]
     query = f"""
         SELECT {group_col} as label, SUM(COALESCE(la.purchased_price, 0)) as total
         FROM license_assets la
         JOIN plans pl ON pl.id = la.plan_id
         JOIN products pr ON pr.id = pl.product_id
         JOIN vendors v ON v.id = pr.vendor_id
+        LEFT JOIN providers prov ON prov.id = la.provider_id
         WHERE la.status='active'
         GROUP BY {group_col}
         ORDER BY total DESC
@@ -63,9 +68,11 @@ def price_deltas():
         result = []
         for a in assets:
             latest = conn.execute(
-                """SELECT price, observed_date FROM price_observations
-                   WHERE plan_id=? AND price_type IN ('list','store_page')
-                   ORDER BY observed_date DESC LIMIT 1""",
+                """SELECT po.price, po.observed_date, prov.name as provider_name
+                   FROM price_observations po
+                   LEFT JOIN providers prov ON prov.id = po.provider_id
+                   WHERE po.plan_id=? AND po.price_type IN ('list','store_page')
+                   ORDER BY po.observed_date DESC LIMIT 1""",
                 (a["plan_id"],),
             ).fetchone()
             if not latest:
@@ -80,6 +87,7 @@ def price_deltas():
                 "purchased_price": a["purchased_price"],
                 "current_market_price": latest["price"],
                 "current_price_date": latest["observed_date"],
+                "provider_name": latest["provider_name"] or "Direct",
                 "delta": round(delta, 2),
                 "delta_pct": round(delta / a["purchased_price"] * 100, 1) if a["purchased_price"] else 0,
             })

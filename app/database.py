@@ -12,6 +12,15 @@ CREATE TABLE IF NOT EXISTS vendors (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS providers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    website TEXT,
+    region TEXT,
+    notes TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS products (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     vendor_id INTEGER NOT NULL REFERENCES vendors(id),
@@ -116,7 +125,21 @@ def get_db():
         conn.close()
 
 
+def _column_exists(conn: sqlite3.Connection, table: str, column: str) -> bool:
+    return column in [r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
+
+
+def _migrate(conn: sqlite3.Connection):
+    if not _column_exists(conn, "license_assets", "provider_id"):
+        conn.execute("ALTER TABLE license_assets ADD COLUMN provider_id INTEGER REFERENCES providers(id)")
+    if not _column_exists(conn, "price_observations", "provider_id"):
+        conn.execute("ALTER TABLE price_observations ADD COLUMN provider_id INTEGER REFERENCES providers(id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_license_assets_provider ON license_assets(provider_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_price_obs_provider ON price_observations(provider_id)")
+
+
 def init_db():
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     with get_db() as conn:
         conn.executescript(SCHEMA)
+        _migrate(conn)

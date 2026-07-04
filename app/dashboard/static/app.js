@@ -73,8 +73,9 @@ function chartOpts() {
 
 // ── Overview ──
 async function loadOverview() {
+    const groupBy = document.getElementById('spend-group-by')?.value || 'vendor';
     let [spend, utilization, renewals, deltas, renewalsSummary] = await Promise.all([
-        api('/api/analytics/spend?group_by=vendor'),
+        api(`/api/analytics/spend?group_by=${groupBy}`),
         api('/api/analytics/utilization'),
         api('/api/licenses/renewals?within_days=90'),
         api('/api/analytics/price-deltas'),
@@ -117,10 +118,11 @@ async function loadOverview() {
             <td>${esc(d.product_name)} / ${esc(d.plan_name)}</td>
             <td>${fmtMoney(d.purchased_price, d.currency)}</td>
             <td>${fmtMoney(d.current_market_price, d.currency)}</td>
+            <td>${esc(d.provider_name)}</td>
             <td class="${d.delta > 0 ? 'red' : d.delta < 0 ? 'green' : ''}">${d.delta > 0 ? '+' : ''}${fmtMoney(d.delta, d.currency)} (${d.delta_pct}%)</td>
             <td>${esc(d.current_price_date)}</td>
         </tr>
-    `).join('') : '<tr><td colspan="6" class="empty">No market price observations logged yet</td></tr>';
+    `).join('') : '<tr><td colspan="7" class="empty">No market price observations logged yet</td></tr>';
 }
 
 function renderSpendChart(spend) {
@@ -146,11 +148,15 @@ function renderUtilizationChart(utilization) {
 
 // ── Licenses ──
 async function loadLicenses() {
-    const [licenses, plans] = await Promise.all([api('/api/licenses'), api('/api/plans')]);
-    if (!Array.isArray(licenses) || !Array.isArray(plans)) return;
+    const [licenses, plans, providers] = await Promise.all([api('/api/licenses'), api('/api/plans'), api('/api/providers')]);
+    if (!Array.isArray(licenses) || !Array.isArray(plans) || !Array.isArray(providers)) return;
 
     const planSelect = document.getElementById('license-plan-id');
     planSelect.innerHTML = plans.map(p => `<option value="${p.id}">${esc(p.vendor_name)} — ${esc(p.product_name)} — ${esc(p.name)}</option>`).join('');
+
+    const providerSelect = document.getElementById('license-provider-id');
+    providerSelect.innerHTML = '<option value="">— Direct from vendor —</option>' +
+        providers.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
 
     window.__licensesCache = licenses;
     document.getElementById('licenses-body').innerHTML = licenses.length ? licenses.map(l => `
@@ -158,6 +164,7 @@ async function loadLicenses() {
             <td>${esc(l.vendor_name)}</td>
             <td>${esc(l.product_name)}</td>
             <td>${esc(l.plan_name)}</td>
+            <td>${esc(l.provider_name) || 'Direct'}</td>
             <td>${l.seats_used}/${l.seats_total}</td>
             <td>${fmtMoney(l.purchased_price, l.currency)}</td>
             <td>${esc(l.renewal_date) || '—'}</td>
@@ -167,7 +174,7 @@ async function loadLicenses() {
                 <button class="btn btn-danger btn-small" onclick="deleteLicense(${l.id})">Delete</button>
             </td>
         </tr>
-    `).join('') : '<tr><td colspan="8" class="empty">No licenses yet</td></tr>';
+    `).join('') : '<tr><td colspan="9" class="empty">No licenses yet</td></tr>';
 }
 
 function editLicense(id) {
@@ -179,7 +186,7 @@ function editLicense(id) {
     document.getElementById('license-purchase-date').value = l.purchase_date || '';
     document.getElementById('license-renewal-date').value = l.renewal_date || '';
     document.getElementById('license-price').value = l.purchased_price ?? '';
-    document.getElementById('license-source').value = l.purchase_source || '';
+    document.getElementById('license-provider-id').value = l.provider_id || '';
     document.getElementById('license-source-url').value = l.source_url || '';
     document.getElementById('license-contract-ref').value = l.contract_ref || '';
     document.getElementById('license-status').value = l.status;
@@ -203,7 +210,7 @@ async function saveLicense(event) {
         purchase_date: document.getElementById('license-purchase-date').value || null,
         renewal_date: document.getElementById('license-renewal-date').value || null,
         purchased_price: document.getElementById('license-price').value ? parseFloat(document.getElementById('license-price').value) : null,
-        purchase_source: document.getElementById('license-source').value || null,
+        provider_id: document.getElementById('license-provider-id').value ? parseInt(document.getElementById('license-provider-id').value) : null,
         source_url: document.getElementById('license-source-url').value || null,
         contract_ref: document.getElementById('license-contract-ref').value || null,
         status: document.getElementById('license-status').value,
@@ -321,10 +328,15 @@ async function unassignSeat(id) {
 
 // ── Pricing ──
 async function loadPricing() {
-    const plans = await api('/api/plans');
-    if (!Array.isArray(plans)) return;
+    const [plans, providers] = await Promise.all([api('/api/plans'), api('/api/providers')]);
+    if (!Array.isArray(plans) || !Array.isArray(providers)) return;
     const select = document.getElementById('pricing-plan-select');
     select.innerHTML = plans.map(p => `<option value="${p.id}">${esc(p.vendor_name)} — ${esc(p.product_name)} — ${esc(p.name)}</option>`).join('');
+
+    const providerSelect = document.getElementById('price-provider-id');
+    providerSelect.innerHTML = '<option value="">— Direct from vendor —</option>' +
+        providers.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+
     document.getElementById('price-date').value = new Date().toISOString().slice(0, 10);
     if (plans.length) loadPricingForPlan();
 }
@@ -349,7 +361,7 @@ async function loadPricingForPlan() {
             <td>${esc(o.observed_date)}</td>
             <td>${labelForPriceType(o.price_type)}</td>
             <td>${fmtMoney(o.price, o.currency)}</td>
-            <td>${o.source_url ? `<a href="${esc(o.source_url)}" target="_blank" style="color:var(--blue)">${esc(o.source_name) || 'link'}</a>` : esc(o.source_name) || '—'}</td>
+            <td>${o.source_url ? `<a href="${esc(o.source_url)}" target="_blank" style="color:var(--blue)">${esc(o.provider_name) || 'link'}</a>` : esc(o.provider_name) || 'Direct'}</td>
             <td><button class="btn btn-danger btn-small" onclick="deletePriceObservation(${o.id})">Delete</button></td>
         </tr>
     `).join('') : '<tr><td colspan="5" class="empty">No price observations yet</td></tr>';
@@ -393,7 +405,7 @@ async function createPriceObservation(event) {
         currency: document.getElementById('price-currency').value || 'USD',
         price_type: document.getElementById('price-type').value,
         observed_date: document.getElementById('price-date').value,
-        source_name: document.getElementById('price-source-name').value || null,
+        provider_id: document.getElementById('price-provider-id').value ? parseInt(document.getElementById('price-provider-id').value) : null,
         source_url: document.getElementById('price-source-url').value || null,
         notes: document.getElementById('price-notes').value || null,
     };
@@ -421,12 +433,24 @@ async function deletePriceObservation(id) {
 
 // ── Catalog ──
 async function loadCatalog() {
-    const [vendors, products, plans] = await Promise.all([api('/api/vendors'), api('/api/products'), api('/api/plans')]);
-    if (!Array.isArray(vendors) || !Array.isArray(products) || !Array.isArray(plans)) return;
+    const [vendors, products, plans, providers] = await Promise.all([
+        api('/api/vendors'), api('/api/products'), api('/api/plans'), api('/api/providers'),
+    ]);
+    if (!Array.isArray(vendors) || !Array.isArray(products) || !Array.isArray(plans) || !Array.isArray(providers)) return;
 
     window.__vendorsCache = vendors;
     window.__productsCache = products;
     window.__plansCache = plans;
+    window.__providersCache = providers;
+
+    document.getElementById('providers-body').innerHTML = providers.length ? providers.map(p => `
+        <tr>
+            <td>${esc(p.name)}${p.region ? ` <small style="color:var(--text2)">(${esc(p.region)})</small>` : ''}</td>
+            <td>${p.website ? `<a href="${esc(p.website)}" target="_blank" style="color:var(--blue)">site</a>` : ''}</td>
+            <td><button class="btn btn-secondary btn-small" onclick="editProvider(${p.id})">Edit</button>
+                <button class="btn btn-danger btn-small" onclick="deleteProvider(${p.id})">Delete</button></td>
+        </tr>
+    `).join('') : '<tr><td colspan="3" class="empty">No providers yet</td></tr>';
 
     document.getElementById('vendors-body').innerHTML = vendors.length ? vendors.map(v => `
         <tr>
@@ -495,6 +519,44 @@ async function deleteVendor(id) {
     if (!confirm('Delete this vendor? (Fails if products still reference it.)')) return;
     const res = await api(`/api/vendors/${id}`, { method: 'DELETE' });
     if (res && res.__error) alert('Could not delete: this vendor still has products.');
+    loadCatalog();
+}
+
+function resetProviderForm() {
+    document.getElementById('provider-form').reset();
+    document.getElementById('provider-id').value = '';
+}
+
+function editProvider(id) {
+    const p = (window.__providersCache || []).find(x => x.id === id);
+    if (!p) return;
+    document.getElementById('provider-id').value = p.id;
+    document.getElementById('provider-name').value = p.name;
+    document.getElementById('provider-website').value = p.website || '';
+    document.getElementById('provider-region').value = p.region || '';
+    document.getElementById('provider-notes').value = p.notes || '';
+}
+
+async function saveProvider(event) {
+    event.preventDefault();
+    const id = document.getElementById('provider-id').value;
+    const payload = {
+        name: document.getElementById('provider-name').value,
+        website: document.getElementById('provider-website').value || null,
+        region: document.getElementById('provider-region').value || null,
+        notes: document.getElementById('provider-notes').value || null,
+    };
+    const res = id
+        ? await api(`/api/providers/${id}`, { method: 'PUT', body: JSON.stringify(payload) })
+        : await api('/api/providers', { method: 'POST', body: JSON.stringify(payload) });
+    if (res && !res.__error) { resetProviderForm(); loadCatalog(); }
+    return false;
+}
+
+async function deleteProvider(id) {
+    if (!confirm('Delete this provider? (Fails if licenses or prices still reference it.)')) return;
+    const res = await api(`/api/providers/${id}`, { method: 'DELETE' });
+    if (res && res.__error) alert('Could not delete: this provider is still referenced by a license or price entry.');
     loadCatalog();
 }
 
