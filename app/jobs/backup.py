@@ -44,6 +44,7 @@ def _upload_to_gdrive(file_path: str):
         body={"name": filename, "parents": [GDRIVE_FOLDER_ID]},
         media_body=media,
         fields="id",
+        supportsAllDrives=True,
     ).execute()
 
     _cleanup_old_gdrive_backups(service)
@@ -55,9 +56,11 @@ def _cleanup_old_gdrive_backups(service, keep: int = KEEP_GDRIVE_BACKUPS):
         fields="files(id,name,createdTime)",
         orderBy="createdTime desc",
         pageSize=200,
+        supportsAllDrives=True,
+        includeItemsFromAllDrives=True,
     ).execute()
 
     files = results.get("files", [])
     for old_file in files[keep:]:
-        service.files().delete(fileId=old_file["id"]).execute()
+        service.files().delete(fileId=old_file["id"], supportsAllDrives=True).execute()
         logger.info(f"Deleted old GDrive backup: {old_file['name']}")
