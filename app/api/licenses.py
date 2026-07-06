@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app.api.auth import require_auth
 from app.database import get_db
+from app.installments import compute_installments
 from app.models import LicenseAssetCreate, LicenseAssetUpdate
 
 router = APIRouter(prefix="/api/licenses", tags=["licenses"], dependencies=[Depends(require_auth)])
@@ -53,19 +54,32 @@ def get_license(license_id: int):
     return dict(row)
 
 
+@router.get("/{license_id}/installments")
+def license_installments(license_id: int):
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT purchase_date, installment_months, purchased_price, currency FROM license_assets WHERE id=?",
+            (license_id,),
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="License not found")
+    purchase_date = date.fromisoformat(row["purchase_date"]) if row["purchase_date"] else None
+    return compute_installments(purchase_date, row["installment_months"], row["purchased_price"], row["currency"])
+
+
 @router.post("", status_code=201)
 def create_license(asset: LicenseAssetCreate):
     with get_db() as conn:
         cur = conn.execute(
             """INSERT INTO license_assets
                (plan_id, seats_total, purchase_date, renewal_date, auto_renew, purchased_price,
-                currency, provider_id, source_url, contract_ref, status, notes)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                currency, installment_months, provider_id, source_url, contract_ref, status, notes)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (asset.plan_id, asset.seats_total,
              str(asset.purchase_date) if asset.purchase_date else None,
              str(asset.renewal_date) if asset.renewal_date else None,
-             int(asset.auto_renew), asset.purchased_price, asset.currency, asset.provider_id,
-             asset.source_url, asset.contract_ref, asset.status.value, asset.notes),
+             int(asset.auto_renew), asset.purchased_price, asset.currency, asset.installment_months,
+             asset.provider_id, asset.source_url, asset.contract_ref, asset.status.value, asset.notes),
         )
     return {"id": cur.lastrowid}
 

@@ -74,17 +74,19 @@ function chartOpts() {
 // ── Overview ──
 async function loadOverview() {
     const groupBy = document.getElementById('spend-group-by')?.value || 'vendor';
-    let [spend, utilization, renewals, deltas, renewalsSummary] = await Promise.all([
+    let [spend, utilization, renewals, deltas, renewalsSummary, monthlyPayments] = await Promise.all([
         api(`/api/analytics/spend?group_by=${groupBy}`),
         api('/api/analytics/utilization'),
         api('/api/licenses/renewals?within_days=90'),
         api('/api/analytics/price-deltas'),
         api('/api/analytics/renewals-summary'),
+        api('/api/analytics/monthly-payments?months=12'),
     ]);
     if (!Array.isArray(spend)) return;
     if (!Array.isArray(utilization)) utilization = [];
     if (!Array.isArray(renewals)) renewals = [];
     if (!Array.isArray(deltas)) deltas = [];
+    if (!Array.isArray(monthlyPayments)) monthlyPayments = [];
     if (!renewalsSummary || renewalsSummary.__error) renewalsSummary = null;
 
     const totalSpend = spend.reduce((s, r) => s + r.total, 0);
@@ -101,6 +103,15 @@ async function loadOverview() {
 
     renderSpendChart(spend);
     renderUtilizationChart(utilization);
+    renderMonthlyPaymentsChart(monthlyPayments);
+
+    document.getElementById('monthly-payments-body').innerHTML = monthlyPayments.length ? monthlyPayments.map(m => `
+        <tr>
+            <td>${esc(m.month)}</td>
+            <td>${esc(m.currency)}</td>
+            <td>${fmtMoney(m.total, m.currency)}</td>
+        </tr>
+    `).join('') : '<tr><td colspan="3" class="empty">No upcoming installments</td></tr>';
 
     document.getElementById('renewals-body').innerHTML = renewals.length ? renewals.map(r => `
         <tr>
@@ -134,6 +145,27 @@ function renderSpendChart(spend) {
     });
 }
 
+function renderMonthlyPaymentsChart(monthlyPayments) {
+    if (charts.monthlyPayments) charts.monthlyPayments.destroy();
+    const months = [...new Set(monthlyPayments.map(m => m.month))].sort();
+    const currencies = [...new Set(monthlyPayments.map(m => m.currency))];
+    const colors = ['#6c5ce7', '#00b894', '#fdcb6e', '#e17055', '#74b9ff'];
+    const datasets = currencies.map((cur, i) => {
+        const byMonth = {};
+        monthlyPayments.filter(m => m.currency === cur).forEach(m => { byMonth[m.month] = m.total; });
+        return {
+            label: cur,
+            data: months.map(mo => byMonth[mo] ?? 0),
+            backgroundColor: colors[i % colors.length],
+        };
+    });
+    charts.monthlyPayments = new Chart(document.getElementById('monthly-payments-chart'), {
+        type: 'bar',
+        data: { labels: months, datasets },
+        options: chartOpts(),
+    });
+}
+
 function renderUtilizationChart(utilization) {
     if (charts.util) charts.util.destroy();
     charts.util = new Chart(document.getElementById('utilization-chart'), {
@@ -161,7 +193,7 @@ async function loadLicenses() {
 
     window.__licensesCache = licenses;
     document.getElementById('licenses-body').innerHTML = licenses.length ? licenses.map(l => `
-        <tr>
+        <tr data-license-row="${l.id}">
             <td>${esc(l.vendor_name)}</td>
             <td>${esc(l.product_name)}</td>
             <td>${esc(l.plan_name)}</td>
@@ -174,8 +206,26 @@ async function loadLicenses() {
                 <button class="btn btn-secondary btn-small" onclick="editLicense(${l.id})">Edit</button>
                 <button class="btn btn-danger btn-small" onclick="deleteLicense(${l.id})">Delete</button>
             </td>
+            <td>${l.installment_months > 1 ? `<button class="btn btn-secondary btn-small" onclick="toggleSchedule(${l.id})">Schedule (${l.installment_months})</button>` : ''}</td>
         </tr>
-    `).join('') : '<tr><td colspan="9" class="empty">No licenses yet</td></tr>';
+    `).join('') : '<tr><td colspan="10" class="empty">No licenses yet</td></tr>';
+}
+
+async function toggleSchedule(id) {
+    const existing = document.getElementById(`schedule-row-${id}`);
+    if (existing) { existing.remove(); return; }
+    const row = document.querySelector(`tr[data-license-row="${id}"]`);
+    if (!row) return;
+    const installments = await api(`/api/licenses/${id}/installments`);
+    if (!Array.isArray(installments)) return;
+    const scheduleRow = document.createElement('tr');
+    scheduleRow.id = `schedule-row-${id}`;
+    scheduleRow.innerHTML = `<td colspan="10"><table class="compact-table"><thead><tr><th>#</th><th>Due date</th><th>Amount</th></tr></thead><tbody>${
+        installments.length
+            ? installments.map(i => `<tr><td>${i.number}</td><td>${esc(i.due_date)}</td><td>${fmtMoney(i.amount, i.currency)}</td></tr>`).join('')
+            : '<tr><td colspan="3" class="empty">No schedule (missing purchase date or price)</td></tr>'
+    }</tbody></table></td>`;
+    row.after(scheduleRow);
 }
 
 function onLicensePlanChange() {
@@ -194,6 +244,7 @@ function editLicense(id) {
     document.getElementById('license-renewal-date').value = l.renewal_date || '';
     document.getElementById('license-price').value = l.purchased_price ?? '';
     document.getElementById('license-currency').value = l.currency || 'USD';
+    document.getElementById('license-installments').value = l.installment_months || 1;
     document.getElementById('license-provider-id').value = l.provider_id || '';
     document.getElementById('license-source-url').value = l.source_url || '';
     document.getElementById('license-contract-ref').value = l.contract_ref || '';
@@ -219,6 +270,7 @@ async function saveLicense(event) {
         renewal_date: document.getElementById('license-renewal-date').value || null,
         purchased_price: document.getElementById('license-price').value ? parseFloat(document.getElementById('license-price').value) : null,
         currency: document.getElementById('license-currency').value || 'USD',
+        installment_months: parseInt(document.getElementById('license-installments').value) || 1,
         provider_id: document.getElementById('license-provider-id').value ? parseInt(document.getElementById('license-provider-id').value) : null,
         source_url: document.getElementById('license-source-url').value || null,
         contract_ref: document.getElementById('license-contract-ref').value || null,

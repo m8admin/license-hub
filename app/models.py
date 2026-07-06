@@ -79,6 +79,7 @@ class LicenseAssetCreate(BaseModel):
     auto_renew: bool = False
     purchased_price: Optional[float] = None
     currency: str = "USD"
+    installment_months: int = Field(default=1, ge=1, le=24)
     provider_id: Optional[int] = None
     source_url: Optional[str] = None
     contract_ref: Optional[str] = None
@@ -93,6 +94,7 @@ class LicenseAssetUpdate(BaseModel):
     auto_renew: Optional[bool] = None
     purchased_price: Optional[float] = None
     currency: Optional[str] = None
+    installment_months: Optional[int] = Field(default=None, ge=1, le=24)
     provider_id: Optional[int] = None
     source_url: Optional[str] = None
     contract_ref: Optional[str] = None
